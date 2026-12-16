@@ -24,6 +24,9 @@ use App\Models\in_ventas;
 use App\Models\setup_analisis;
 use App\Models\tipo_cambio;
 use App\Models\controlcuentas;
+use Maatwebsite\Excel\Concerns\FromArray;
+use Maatwebsite\Excel\Concerns\WithMultipleSheets;
+use Maatwebsite\Excel\Concerns\WithTitle;
 
 class excelscompanyController extends AppBaseController
 {
@@ -479,5 +482,136 @@ class excelscompanyController extends AppBaseController
         Flash::success('Datos Subidos Eliminados.');
 
         return redirect(route('excelscompanies.index'));
+    }
+
+    public function export($id)
+    {
+        $excelscompany = $this->excelscompanyRepository->find($id);
+
+        if (empty($excelscompany)) {
+            Flash::error('Excelscompany not found');
+            return redirect(route('excelscompanies.index'));
+        }
+
+        $sheetsData = [
+            'SUCURSALES' => [
+                ['nombre'],
+                sucursales::where('id_excel', $id)->get(['nombre'])->toArray(),
+            ],
+            'CLASIFICACION CUENTAS RESULTADO' => [
+                [
+                    'cuenta', 'nombre', 'origen', 'grupo', 'nivel_1', 'nivel_2', 'nivel_3',
+                    'clasificacion_ratios_financ', 'clasificacion_punto_equilibrio',
+                    'clasificacion_cuenta_juridica_legal', 'clasificacion_ebit_ebitda',
+                    'clasificacion_er', 'espacio_fiscal_ajuste', 'irae'
+                ],
+                clasificacion_cuenta_resul::where('id_excel', $id)->get([
+                    'cuenta', 'nombre', 'origen', 'grupo', 'nivel_1', 'nivel_2', 'nivel_3',
+                    'clasificacion_ratios_financ', 'clasificacion_punto_equilibrio',
+                    'clasificacion_cuenta_juridica_legal', 'clasificacion_ebit_ebitda',
+                    'clasificacion_er', 'espacio_fiscal_ajuste', 'irae'
+                ])->toArray(),
+            ],
+            'IN RESULTADOS' => [
+                ['mes', 'ano', 'sucursal', 'cuenta_master', 'monto_uyu', 'operador', 'signo', 'monto_valor'],
+                in_resultado::where('id_excel', $id)->get([
+                    'mes', 'ano', 'sucursal', 'cuenta_master', 'monto_uyu', 'operador', 'signo', 'monto_valor'
+                ])->toArray(),
+            ],
+            'IN PRESUPUESTOS' => [
+                ['mes', 'ano', 'sucursal', 'cuenta_master', 'monto_uyu', 'operador', 'signo', 'monto_valor'],
+                in_presupuestos::where('id_excel', $id)->get([
+                    'mes', 'ano', 'sucursal', 'cuenta_master', 'monto_uyu', 'operador', 'signo', 'monto_valor'
+                ])->toArray(),
+            ],
+            'TIPO DE CAMBIO' => [
+                ['fecha', 'mes', 'ano', 'ipc_empresa'],
+                tipo_cambio::where('id_excel', $id)->get([
+                    'fecha', 'mes', 'ano', 'ipc_empresa'
+                ])->toArray(),
+            ],
+            'SETUP ANALISIS' => [
+                ['codigo', 'nombre'],
+                setup_analisis::where('id_excel', $id)->get([
+                    'codigo', 'nombre'
+                ])->toArray(),
+            ],
+            'IN VENTAS' => [
+                [
+                    'mes', 'ano', 'sucursal', 'codigo_analisis', 'cantidad_venta_unidades',
+                    'cantidad_costo', 'cantidad_margen', 'ventas_uyu', 'ganancia_bruta_uyu',
+                    'ventas_uyu_prom', 'ganancia_bruta_uyu_prom', 'costo_uyu'
+                ],
+                in_ventas::where('id_excel', $id)->get([
+                    'mes', 'ano', 'sucursal', 'codigo_analisis', 'cantidad_venta_unidades',
+                    'cantidad_costo', 'cantidad_margen', 'ventas_uyu', 'ganancia_bruta_uyu',
+                    'ventas_uyu_prom', 'ganancia_bruta_uyu_prom', 'costo_uyu'
+                ])->toArray(),
+            ],
+            'CATEGORIZACION CTAS BALANCE' => [
+                [
+                    'cuenta', 'nombre', 'origen', 'nivel_1', 'nivel_2', 'nivel_3', 'nivel_4',
+                    'posicion_moneda', 'posicion_fiscal', 'posicion_socios', 'espacio_fiscal_ajuste'
+                ],
+                categorizacion_cts_balance::where('id_excel', $id)->get([
+                    'cuenta', 'nombre', 'origen', 'nivel_1', 'nivel_2', 'nivel_3', 'nivel_4',
+                    'posicion_moneda', 'posicion_fiscal', 'posicion_socios', 'espacio_fiscal_ajuste'
+                ])->toArray(),
+            ],
+            'IN BALANCE' => [
+                ['mes', 'ano', 'sucursal', 'cuenta_master', 'saldo_uyu', 'operador', 'signo', 'monto_valor'],
+                in_balance::where('id_excel', $id)->get([
+                    'mes', 'ano', 'sucursal', 'cuenta_master', 'saldo_uyu', 'operador', 'signo', 'monto_valor'
+                ])->toArray(),
+            ],
+            'CONTROL CUENTAS' => [
+                ['cuenta', 'tipo'],
+                controlcuentas::where('id_excel', $id)->get([
+                    'cuenta', 'tipo'
+                ])->toArray(),
+            ],
+        ];
+
+        $export = new class($sheetsData) implements WithMultipleSheets {
+            private array $sheetsData;
+
+            public function __construct(array $sheetsData)
+            {
+                $this->sheetsData = $sheetsData;
+            }
+
+            public function sheets(): array
+            {
+                $sheets = [];
+                foreach ($this->sheetsData as $title => [$headings, $rows]) {
+                    $sheets[] = new class($title, $headings, $rows) implements FromArray, WithTitle {
+                        private string $title;
+                        private array $headings;
+                        private array $rows;
+
+                        public function __construct(string $title, array $headings, array $rows)
+                        {
+                            $this->title = $title;
+                            $this->headings = $headings;
+                            $this->rows = $rows;
+                        }
+
+                        public function array(): array
+                        {
+                            return array_merge([$this->headings], $this->rows);
+                        }
+
+                        public function title(): string
+                        {
+                            // Excel admite máximo 31 caracteres en el nombre de una hoja
+                            return mb_substr($this->title, 0, 31);
+                        }
+                    };
+                }
+                return $sheets;
+            }
+        };
+
+        return Excel::download($export, 'excel_company_' . $excelscompany->id . '.xlsx');
     }
 }

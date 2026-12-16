@@ -71,6 +71,9 @@ Route::resource('compromiso_entregas', App\Http\Controllers\compromiso_entregaCo
 Route::post('/compromiso_entregas/procesar-datos', [App\Http\Controllers\compromiso_entregaController::class, 'procesar'])->name('compromiso.registro');
 
 });
+Route::get('excelscompanies/{id}/export', [App\Http\Controllers\excelscompanyController::class, 'export'])
+    ->name('excelscompanies.export')
+    ->middleware('auth');
 Route::get('/getAllCompromisoEntregar', [App\Http\Controllers\compromiso_entregaController::class, 'getAllCompromisoEntregar']);
 Route::get('documentos/descargar/{id}', [\App\Http\Controllers\documento_companiaController::class, 'download'])->name('documento_companias.download');
 Route::resource('tipo_documentos', App\Http\Controllers\tipo_documentoController::class);
